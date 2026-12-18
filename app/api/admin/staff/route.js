@@ -1,0 +1,12 @@
+import { handle, json, body } from '@/lib/http.js';
+import { requireUser, createUser } from '@/lib/auth.js';
+import { q } from '@/lib/db.js';
+import { HttpError } from '@/lib/auth.js';
+export const dynamic='force-dynamic';
+export const GET=handle(async(req)=>{ requireUser(req,'admin');
+  return json({staff:q.all("SELECT u.id,u.email,u.name,u.role,u.hospital_id,i.specialty FROM users u LEFT JOIN user_info i ON i.user_id=u.id WHERE u.role<>'patient' ORDER BY u.role,u.name"),hospitals:q.all('SELECT * FROM hospitals'),audit:q.all('SELECT * FROM audit ORDER BY id DESC LIMIT 100')}); });
+export const POST=handle(async(req)=>{ const a=requireUser(req,'admin'); const b=await body(req);
+  if(b.role==='patient') return json({error:'Patients register themselves'},400);
+  const id=createUser({email:b.email,name:b.name,role:b.role,hospitalId:b.hospitalId?Number(b.hospitalId):null,password:b.password,specialty:b.role==='doctor'?(String(b.specialty||'').trim()||'General Physician'):null});
+  q.run('INSERT INTO audit(at,user_id,action,detail) VALUES(?,?,?,?)',new Date().toISOString(),a.id,'staff.add',JSON.stringify({userId:id,role:b.role}));
+  return json({id},201); });
